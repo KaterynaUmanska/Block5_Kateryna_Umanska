@@ -22,46 +22,7 @@ env:
 jobs:
   ci:
     name: Build and test
-    runs-on: ubuntu-latest
-
-    services:
-      rabbitmq:
-        image: rabbitmq:3-management-alpine
-        env:
-          RABBITMQ_DEFAULT_USER: rabbit
-          RABBITMQ_DEFAULT_PASS: secret
-        ports:
-          - 5672:5672
-        options: >-
-          --health-cmd "rabbitmq-diagnostics -q ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 15
-
-      elasticsearch:
-        image: docker.elastic.co/elasticsearch/elasticsearch:8.6.1
-        env:
-          discovery.type: single-node
-          xpack.security.enabled: 'false'
-          ES_JAVA_OPTS: '-Xms512m -Xmx512m'
-        ports:
-          - 9200:9200
-        options: >-
-          --health-cmd "curl -fsS http://localhost:9200/_cluster/health"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 20
-
-    env:
-      RABBITMQ_HOST: localhost
-      RABBITMQ_PORT: '5672'
-      RABBITMQ_USERNAME: rabbit
-      RABBITMQ_PASSWORD: secret
-      ELASTICSEARCH_URL: http://localhost:9200
-      SMTP_HOST: localhost
-      SMTP_PORT: '2525'
-      SMTP_USERNAME: test@example.com
-      SMTP_PASSWORD: test-password
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -74,8 +35,26 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Verify Docker environment
+        run: |
+          docker version
+          docker info
+
+      - name: Configure Elasticsearch environment
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          sysctl vm.max_map_count
+
       - name: Build and run tests
         run: mvn -B clean verify
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: block5-test-reports
+          path: target/surefire-reports/
+          retention-days: 3
 
   cd:
     name: Build image and deploy
